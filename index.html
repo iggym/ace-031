@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Context Engine — Build LLM Interactions</title>
+
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+<!-- Animation Libraries (CDN) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/4.2.0/anime.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r156/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vivus/0.4.6/vivus.min.js"></script>
+
+<style>
+  :root{
+    --bg:#0f1226;
+    --glass-1: rgba(255,255,255,0.06);
+    --glass-2: rgba(255,255,255,0.04);
+    --accent: #7c5cff;
+    --accent-2: #00d1ff;
+    --muted: rgba(255,255,255,0.65);
+    --card-bg: linear-gradient(135deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+    --glass-border: rgba(255,255,255,0.08);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+
+  html,body{height:100%;margin:0;background:radial-gradient(ellipse at 20% 10%, rgba(124,92,255,0.12), transparent 10%), radial-gradient(ellipse at 90% 80%, rgba(0,209,255,0.06), transparent 10%), var(--bg); color:#eef1ff; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;}
+  a{color:inherit;text-decoration:none}
+  .app {max-width:1200px;margin:28px auto;padding:20px;box-sizing:border-box;}
+  /* Glass shell */
+  .shell {backdrop-filter: blur(8px) saturate(120%); background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.016)); border:1px solid var(--glass-border); border-radius:16px; padding:18px; box-shadow: 0 6px 30px rgba(0,0,0,0.6); }
+
+  /* NAV */
+  header.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 6px;}
+  .brand{display:flex;gap:12px;align-items:center}
+  .logo{width:46px;height:46px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:800;color:white;box-shadow:0 6px 20px rgba(124,92,255,0.14)}
+  .brand h1{margin:0;font-size:16px}
+  .nav{display:flex;gap:18px;align-items:center}
+  .nav a{padding:8px 12px;border-radius:10px;font-weight:600;color:var(--muted)}
+  .nav a.active{background:linear-gradient(90deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02)); color:white}
+
+  /* responsive nav states */
+  .hamburger{display:none;background:transparent;border:0;color:var(--muted);font-size:22px;padding:8px;border-radius:8px}
+  .drawer{position:fixed;top:0;left:-320px;bottom:0;width:320px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));backdrop-filter: blur(8px);box-shadow: 6px 0 40px rgba(0,0,0,0.6);padding:20px;z-index:60;transition: transform 360ms ease; border-right:1px solid var(--glass-border)}
+  .drawer.show{transform:translateX(320px)}
+  .drawer .close {display:block;margin-left:auto;padding:8px;border-radius:8px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+  .drawer a{display:block;padding:12px 8px;border-radius:10px;color:var(--muted);margin-top:6px}
+
+  /* Layout: mobile-first */
+  main.container{display:grid;grid-template-columns:1fr;gap:18px;margin-top:12px}
+  .hero{padding:20px;border-radius:14px;overflow:hidden;position:relative;background:linear-gradient(180deg, rgba(255,255,255,0.015), rgba(255,255,255,0.01));border:1px solid var(--glass-border)}
+  .hero-inner{display:flex;flex-direction:column;gap:12px;z-index:2;position:relative}
+  .hero h2{margin:0;font-size:20px;line-height:1.05}
+  .hero p{margin:0;color:var(--muted)}
+  .cta{display:inline-flex;align-items:center;gap:10px;padding:10px 16px;border-radius:12px;background:linear-gradient(90deg,var(--accent),var(--accent-2));color:white;border:0;font-weight:700;cursor:pointer;box-shadow:0 8px 30px rgba(124,92,255,0.12);transform-origin:center}
+  .cta.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+
+  /* two-column grid for content */
+  .workspace{display:grid;grid-template-columns:1fr;gap:14px}
+  .side-preview{display:none}
+
+  /* cards list */
+  .cards{display:grid;grid-template-columns:1fr;gap:12px}
+  .card{background:var(--card-bg);border-radius:12px;padding:14px;border:1px solid rgba(255,255,255,0.04);position:relative;overflow:visible;transform-style:preserve-3d;perspective:1200px}
+  .card-title{display:flex;align-items:center;gap:10px}
+  .badge{min-width:40px;height:40px;border-radius:10px;background:linear-gradient(135deg, rgba(255,255,255,0.03), rgba(0,0,0,0.06));display:flex;align-items:center;justify-content:center;font-weight:700}
+  .card p{margin:10px 0;color:var(--muted);font-size:14px}
+  .card .field-input{width:100%;min-height:64px;padding:10px;border-radius:10px;background:rgba(255,255,255,0.02);border:1px dashed rgba(255,255,255,0.03);color:#fff;resize:vertical;font-family:inherit}
+
+  /* flip-card */
+  .flip-wrap{height:160px;position:relative;perspective:1200px}
+  .flip{position:absolute;inset:0;border-radius:10px;transform-style:preserve-3d;transition:transform 600ms cubic-bezier(.2,.9,.3,1)}
+  .flip-face{position:absolute;inset:0;backface-visibility:hidden;padding:12px;border-radius:10px}
+  .flip-front{background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01))}
+  .flip-back{transform:rotateY(180deg);background:linear-gradient(90deg, rgba(255,255,255,0.01), rgba(255,255,255,0.02));border:1px solid rgba(255,255,255,0.02)}
+
+  .flip-wrap:hover .flip{transform:rotateY(180deg)}
+
+  /* assembled prompt preview */
+  .preview{padding:14px;border-radius:12px;background:linear-gradient(180deg, rgba(12,14,25,0.8), rgba(12,14,25,0.6));border:1px solid rgba(255,255,255,0.04);min-height:220px;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:#e6eefc}
+
+  /* controls row */
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{padding:8px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.04);cursor:pointer;color:var(--muted);font-weight:600}
+
+  /* loading dots */
+  .loading{display:inline-flex;gap:8px;align-items:center}
+  .dot{width:10px;height:10px;border-radius:50%;background:linear-gradient(90deg,var(--accent),var(--accent-2));opacity:0.2;transform:scale(0.6)}
+
+  /* CTA row */
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
+  footer{margin-top:18px;color:var(--muted);font-size:13px;text-align:center;padding-bottom:28px}
+
+  /* two-column grid at >=640px */
+  @media(min-width:640px){
+    .workspace{grid-template-columns: 1fr 360px}
+    .side-preview{display:block}
+    .cards{grid-template-columns:1fr}
+  }
+  /* tablet condensed nav */
+  @media(min-width:768px) and (max-width:1023px){
+    .nav a{padding:8px 10px;font-size:14px}
+  }
+
+  /* desktop full-width menu */
+  @media(min-width:1024px){
+    .nav{display:flex}
+    .hamburger{display:none}
+  }
+  /* show hamburger on mobile */
+  @media(max-width:1023px){
+    .nav{display:none}
+    .hamburger{display:inline-block}
+  }
+
+  /* desktop two-column cards grid for large view */
+  @media(min-width:980px){
+    .cards{grid-template-columns:repeat(2,1fr);gap:16px}
+  }
+
+  /* subtle 3D shadow for hovered card */
+  .card:hover{transform:translateY(-6px);box-shadow:0 18px 40px rgba(0,0,0,0.6)}
+  .icon{width:36px;height:36px;border-radius:8px;background:linear-gradient(90deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-weight:700;color:white}
+</style>
+</head>
+<body>
+<div class="app shell" id="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" id="logo">CE</div>
+      <div>
+        <h1 style="font-size:15px;margin:0">ContextEngine</h1>
+        <div style="font-size:12px;color:var(--muted)">Build powerful LLM interactions — cinematic, mobile-first</div>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <a href="#" class="active" data-target="home">Home</a>
+      <a href="#" data-target="builder">Builder</a>
+      <a href="#" data-target="examples">Examples</a>
+      <a href="#" data-target="about">About</a>
+      <button class="btn" id="previewToggle">Preview</button>
+    </nav>
+
+    <button class="hamburger" id="hamburger" aria-label="Open menu">☰</button>
+  </header>
+
+  <div class="drawer" id="drawer" role="dialog" aria-hidden="true">
+    <button class="close" id="closeDrawer">✕</button>
+    <nav>
+      <a href="#" data-target="home">Home</a>
+      <a href="#" data-target="builder">Builder</a>
+      <a href="#" data-target="examples">Examples</a>
+      <a href="#" data-target="about">About</a>
+    </nav>
+  </div>
+
+  <main class="container" id="main">
+    <!-- HERO -->
+    <section class="hero" id="home">
+      <div class="hero-inner">
+        <div style="display:flex;align-items:center;gap:12px">
+          <!-- small SVG drawn with Vivus -->
+          <svg id="hero-logo" width="64" height="64" viewBox="0 0 24 24" style="flex:0 0 64px">
+            <path fill="none" stroke="#fff" stroke-width="1.2" d="M3 12c0-5 4-9 9-9s9 4 9 9-4 9-9 9S3 17 3 12z"></path>
+            <path fill="none" stroke="#fff" stroke-width="1.2" d="M7 12h10M12 7v10"></path>
+          </svg>
+
+          <div>
+            <h2 id="hero-heading">Design LLM Interactions with Context Engineering</h2>
+            <p id="hero-sub">Assemble Task Context, Tone, Docs, Rules, Examples, and more — preview and export a polished prompt. Cinematic animations, flip-cards, and mobile-first UI.</p>
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:12px">
+          <button class="cta" id="startBtn">Start Building</button>
+          <button class="cta secondary" id="examplesBtn">View Examples</button>
+          <div style="margin-left:auto;display:flex;align-items:center;gap:10px">
+            <div class="loading" aria-hidden="true">
+              <div class="dot" id="dot1"></div>
+              <div class="dot" id="dot2"></div>
+              <div class="dot" id="dot3"></div>
+            </div>
+            <div style="font-size:12px;color:var(--muted)">Live preview</div>
+          </div>
+        </div>
+
+        <!-- small three.js canvas for subtle animated background */
+        -->
+        <canvas id="bgCanvas" style="position:absolute;inset:0;width:100%;height:100%;opacity:0.12;pointer-events:none"></canvas>
+      </div>
+    </section>
+
+    <!-- WORKSPACE: builder and preview -->
+    <section class="workspace">
+      <!-- builder column -->
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <h3 style="margin:0">Prompt Structure Cards</h3>
+          <div style="font-size:13px;color:var(--muted)">Staggered cards, flip on hover</div>
+        </div>
+
+        <div class="cards" id="cards">
+          <!-- We'll create 10 cards programmatically; placeholders here for accessibility -->
+        </div>
+
+        <div style="display:flex;gap:10px;margin-top:10px;align-items:center">
+          <button class="btn" id="assembleBtn">Assemble Prompt</button>
+          <button class="btn" id="clearBtn">Clear All</button>
+          <button class="btn" id="exportBtn">Copy Prompt</button>
+          <div style="margin-left:auto;color:var(--muted);font-size:13px">Cloudflare Pages-ready</div>
+        </div>
+      </div>
+
+      <!-- preview column -->
+      <aside class="side-preview">
+        <h4 style="margin:0 0 8px 0">Assembled Prompt Preview</h4>
+        <div class="preview" id="preview" role="region" aria-live="polite"></div>
+
+        <div style="margin-top:12px;display:flex;gap:8px">
+          <button class="btn" id="toggleJson">JSON</button>
+          <button class="btn" id="downloadBtn">Download .txt</button>
+        </div>
+      </aside>
+    </section>
+
+    <section id="examples" style="margin-top:18px">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <h3 style="margin:0">Examples & Output Formatting</h3>
+        <div style="font-size:13px;color:var(--muted)">Flip any card to reveal rules/examples</div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr;gap:12px;margin-top:10px" id="exampleCards">
+        <!-- example content generated by JS -->
+      </div>
+    </section>
+
+    <footer>
+      <div>Built with ❤️ — ContextEngine • Mobile-first, Single-file </div>
+    </footer>
+  </main>
+</div>
+
+<script>
+/* ============================
+   Constants: field definitions
+   ============================ */
+const FIELDS = [
+  {id:'task_context', title:'1. Task context', hint:'Describe the overall task/purpose — what the assistant must accomplish.'},
+  {id:'tone_context', title:'2. Tone context', hint:'Style/tone: friendly, formal, playful, technical, persona details.'},
+  {id:'background_data', title:'3. Background data, documents, images', hint:'Reference documents, links or image notes. Use <doc> placeholders.'},
+  {id:'detailed_rules', title:'4. Detailed task description & rules', hint:'Hard rules, prohibited outputs, safety constraints.'},
+  {id:'examples', title:'5. Examples', hint:'Show an example Q→A to demonstrate desired response formatting.'},
+  {id:'conversation_history', title:'6. Conversation history', hint:'Optional: prior messages to include in the context.'},
+  {id:'immediate_request', title:'7. Immediate task description or request', hint:'The user\'s current question or request.'},
+  {id:'thinking', title:'8. Thinking step-by-step', hint:'Internal chain-of-thought scaffolding (instructions to think step-by-step).'},
+  {id:'output_format', title:'9. Output formatting', hint:'How should the assistant format outputs (JSON, headings, bullets)?'},
+  {id:'prefilled', title:'10. Prefilled response (if any)', hint:'Optional canned responses or templates to append.'},
+];
+
+/* ============================
+   Create cards dynamically
+   ============================ */
+const cardsRoot = document.getElementById('cards');
+
+FIELDS.forEach((f, idx) => {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'card';
+  wrapper.dataset.field = f.id;
+  wrapper.innerHTML = `
+    <div class="card-title">
+      <div class="badge icon">${idx+1}</div>
+      <div>
+        <div style="font-weight:700">${f.title}</div>
+        <div style="font-size:12px;color:var(--muted)">${f.hint}</div>
+      </div>
+    </div>
+    <div style="margin-top:10px">
+      <textarea class="field-input" placeholder="${f.hint}"></textarea>
+    </div>
+    <div style="margin-top:10px;display:flex;gap:10px;align-items:center">
+      <button class="btn add-example">Add example</button>
+      <button class="btn toggle-flip">Preview →</button>
+      <div style="margin-left:auto;font-size:12px;color:var(--muted)">Field ID: <strong style="color:#fff">${f.id}</strong></div>
+    </div>
+
+    <div style="height:12px"></div>
+
+    <div class="flip-wrap" aria-hidden="true">
+      <div class="flip" aria-hidden="true">
+        <div class="flip-face flip-front">
+          <div style="font-size:13px;color:var(--muted)">Front — your editable input shows above.</div>
+          <div style="position:absolute;bottom:10px;right:10px;font-size:12px;color:var(--muted)">Hover to flip</div>
+        </div>
+        <div class="flip-face flip-back">
+          <div class="back-content" style="font-size:13px;color:var(--muted);overflow:auto;height:100%"></div>
+        </div>
+      </div>
+    </div>
+  `;
+  cardsRoot.appendChild(wrapper);
+});
+
+/* ============================
+   Basic interactivity
+   ============================ */
+function q(selector, root=document) { return root.querySelector(selector) }
+function qs(selector, root=document) { return Array.from((root||document).querySelectorAll(selector)) }
+
+cardsRoot.addEventListener('click', (e) => {
+  if (e.target.matches('.toggle-flip')) {
+    const card = e.target.closest('.card');
+    const flip = card.querySelector('.flip');
+    flip.style.transform = flip.style.transform === 'rotateY(180deg)' ? 'rotateY(0deg)' : 'rotateY(180deg)';
+    // populate back with parsed preview
+    const text = card.querySelector('.field-input').value.trim();
+    card.querySelector('.back-content').textContent = text || 'No content yet. Add text in the editor above.';
+  }
+
+  if (e.target.matches('.add-example')) {
+    const card = e.target.closest('.card');
+    const t = card.querySelector('.field-input');
+    const add = prompt('Add a short example / sample for this field:');
+    if (add) {
+      t.value = (t.value ? t.value + "\\n\\n" : "") + add;
+      card.querySelector('.back-content').textContent = t.value;
+    }
+  }
+});
+
+/* ============================
+   Assemble prompt & preview
+   ============================ */
+const previewEl = q('#preview');
+const assembleBtn = q('#assembleBtn');
+const exportBtn = q('#exportBtn');
+const clearBtn = q('#clearBtn');
+const downloadBtn = q('#downloadBtn');
+const toggleJson = q('#toggleJson');
+
+function assemblePrompt(){
+  const parts = [];
+  FIELDS.forEach(f=>{
+    const card = cardsRoot.querySelector(`[data-field="${f.id}"]`);
+    const value = card.querySelector('.field-input').value.trim();
+    if (value){
+      parts.push(`--- ${f.title} ---\\n${value}\\n`);
+    } else {
+      parts.push(`--- ${f.title} ---\\n[empty]\\n`);
+    }
+  });
+  const assembled = parts.join('\\n');
+  previewEl.textContent = assembled;
+  return assembled;
+}
+
+assembleBtn.addEventListener('click', () => {
+  const assembled = assemblePrompt();
+  // animate preview glow
+  gsap.fromTo(previewEl, {y:8, opacity:0.8}, {y:0, opacity:1, duration:0.5, ease:'power2.out'});
+});
+
+exportBtn.addEventListener('click', async () => {
+  const assembled = assemblePrompt();
+  try {
+    await navigator.clipboard.writeText(assembled);
+    showToast('Prompt copied to clipboard');
+  } catch(e){ showToast('Unable to copy — fallback: select preview and copy manually'); }
+});
+
+clearBtn.addEventListener('click', () => {
+  if (!confirm('Clear all fields?')) return;
+  qs('.field-input').forEach(t => t.value = '');
+  previewEl.textContent = '';
+});
+
+/* download */
+downloadBtn?.addEventListener('click', () => {
+  const txt = assemblePrompt();
+  const blob = new Blob([txt], {type:'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'assembled-prompt.txt'; document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+});
+
+/* JSON toggle */
+toggleJson?.addEventListener('click', () => {
+  const obj = {};
+  FIELDS.forEach(f=>{
+    const card = cardsRoot.querySelector(`[data-field="${f.id}"]`);
+    obj[f.id] = card.querySelector('.field-input').value.trim();
+  });
+  previewEl.textContent = JSON.stringify(obj, null, 2);
+});
+
+/* small toast */
+function showToast(msg){
+  const t = document.createElement('div');
+  t.textContent = msg;
+  t.style.position='fixed'; t.style.bottom='20px'; t.style.left='50%'; t.style.transform='translateX(-50%)';
+  t.style.background='linear-gradient(90deg,var(--accent),var(--accent-2))'; t.style.color='white'; t.style.padding='10px 14px';
+  t.style.borderRadius='10px'; t.style.zIndex='200'; document.body.appendChild(t);
+  gsap.fromTo(t, {y:20, opacity:0}, {y:0, opacity:1, duration:0.4, ease:'power2.out'});
+  setTimeout(()=> gsap.to(t,{opacity:0,duration:0.4,onComplete:()=>t.remove()}), 1600);
+}
+
+/* nav & drawer */
+const hamburger = q('#hamburger');
+const drawer = q('#drawer');
+const closeDrawer = q('#closeDrawer');
+hamburger.addEventListener('click', ()=> {
+  drawer.classList.toggle('show');
+  drawer.setAttribute('aria-hidden', drawer.classList.contains('show') ? 'false' : 'true');
+  gsap.fromTo(drawer, {x:-320}, {x:0,duration:0.36,ease:'power2.out'});
+});
+closeDrawer.addEventListener('click', ()=> { drawer.classList.remove('show'); drawer.setAttribute('aria-hidden','true'); });
+
+document.getElementById('nav').addEventListener('click', (e) => {
+  if (e.target.matches('a')) {
+    e.preventDefault();
+    const t = e.target.dataset.target;
+    if (t) goto(t);
+  }
+});
+drawer.addEventListener('click', (e) => {
+  if (e.target.matches('a')) { e.preventDefault(); goto(e.target.dataset.target); drawer.classList.remove('show'); }
+});
+
+function goto(sectionId){
+  const section = document.getElementById(sectionId);
+  if (!section) return;
+  // page transition: overlay fade out current, slide left, then scroll to new and fade in from right
+  const overlay = document.createElement('div');
+  overlay.style.position='fixed'; overlay.style.inset='0'; overlay.style.background='rgba(12,14,25,0.9)'; overlay.style.zIndex='1000';
+  overlay.style.opacity='0'; document.body.appendChild(overlay);
+  gsap.to(overlay, {opacity:1, x:-20, duration:0.175, ease:'power2.inOut', onComplete:()=>{
+    section.scrollIntoView({behavior:'smooth', block:'start'});
+    gsap.to(overlay, {opacity:0, x:0, duration:0.175, ease:'power2.inOut', onComplete:()=> overlay.remove()});
+  }});
+}
+
+/* ============================
+   Entrance animations (hero + cards)
+   ============================ */
+gsap.registerPlugin();
+
+window.addEventListener('load', () => {
+  // hero draw with Vivus
+  new Vivus('hero-logo', {duration: 80, file: null, animTimingFunction: Vivus.EASE}, function(){
+    gsap.fromTo('#hero-heading', {y:20, opacity:0}, {y:0, opacity:1, duration:0.6, ease:'power3.out', delay:0});
+    gsap.fromTo('#hero-sub', {y:20, opacity:0}, {y:0, opacity:1, duration:0.6, ease:'power3.out', delay:0.2});
+    gsap.fromTo('#startBtn', {y:20, opacity:0}, {y:0, opacity:1, duration:0.6, ease:'power3.out', delay:0.5});
+  });
+
+  // animate loading dots using anime.js
+  anime.timeline({loop:true})
+    .add({targets: '#dot1', opacity:[0.2,1], scale:[0.6,1.2], duration:500, easing:'easeInOutSine'})
+    .add({targets: '#dot2', opacity:[0.2,1], scale:[0.6,1.2], duration:500, easing:'easeInOutSine'}, '-=300')
+    .add({targets: '#dot3', opacity:[0.2,1], scale:[0.6,1.2], duration:500, easing:'easeInOutSine'}, '-=300');
+
+  // staggered entrance for cards
+  gsap.fromTo('.card', {y:18, opacity:0}, {y:0, opacity:1, duration:0.6, ease:'power3.out', stagger:0.1, delay:0.15});
+
+  // subtle icon color scale on hover
+  qs('.card').forEach(c=>{
+    c.addEventListener('mouseenter', ()=> gsap.to(c.querySelector('.icon'), {scale:1.08, duration:0.28}));
+    c.addEventListener('mouseleave', ()=> gsap.to(c.querySelector('.icon'), {scale:1, duration:0.28}));
+  });
+
+  // populate examples area
+  populateExamples();
+});
+
+/* ============================
+   Scroll-triggered animations
+   ============================ */
+const observer = new IntersectionObserver((entries)=>{
+  entries.forEach(entry=>{
+    if (entry.isIntersecting){
+      const el = entry.target;
+      const direction = el.dataset.from || 'center';
+      if (direction === 'left'){
+        gsap.fromTo(el, {x:-30, opacity:0}, {x:0, opacity:1, duration:0.6, ease:'power3.out'});
+      } else if (direction === 'right'){
+        gsap.fromTo(el, {x:30, opacity:0}, {x:0, opacity:1, duration:0.6, ease:'power3.out'});
+      } else {
+        gsap.fromTo(el, {y:20, opacity:0}, {y:0, opacity:1, duration:0.6, ease:'power3.out'});
+      }
+      observer.unobserve(el);
+    }
+  });
+}, {threshold:0.1});
+
+qs('#main section, .card, .preview').forEach(el => {
+  el.dataset.from = Math.random()>0.66 ? 'left' : (Math.random()>0.5 ? 'right' : 'center');
+  observer.observe(el);
+});
+
+/* ============================
+   Card hover gradient & icon color change
+   ============================ */
+document.addEventListener('mousemove', (e)=>{
+  qs('.card').forEach(card=>{
+    const rect = card.getBoundingClientRect();
+    const dx = (e.clientX - rect.left) / rect.width;
+    const dy = (e.clientY - rect.top) / rect.height;
+    // subtle gradient movement
+    card.style.background = `linear-gradient(135deg, rgba(255,255,255,${0.02 + dx*0.02}), rgba(255,255,255,${0.01 + dy*0.01}))`;
+  });
+});
+
+/* ============================
+   Hero background particles using three.js (subtle)
+   ============================ */
+(function initThree(){
+  const canvas = document.getElementById('bgCanvas');
+  const w = canvas.clientWidth || canvas.width;
+  const h = canvas.clientHeight || canvas.height;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, Math.max(1, canvas.clientWidth/canvas.clientHeight), 0.1, 1000);
+  const renderer = new THREE.WebGLRenderer({canvas: canvas, alpha:true});
+  renderer.setPixelRatio(window.devicePixelRatio); renderer.setSize(canvas.clientWidth || 300, canvas.clientHeight || 200);
+  camera.position.z = 40;
+
+  // particles
+  const geom = new THREE.BufferGeometry();
+  const count = 160;
+  const positions = new Float32Array(count * 3);
+  for (let i=0;i<count;i++){
+    positions[i*3+0] = (Math.random()-0.5) * 60;
+    positions[i*3+1] = (Math.random()-0.5) * 20;
+    positions[i*3+2] = (Math.random()-0.5) * 60;
+  }
+  geom.setAttribute('position', new THREE.BufferAttribute(positions,3));
+  const mat = new THREE.PointsMaterial({color: 0xffffff, size: 0.6, transparent:true, opacity:0.06});
+  const points = new THREE.Points(geom, mat);
+  scene.add(points);
+
+  function animate(){
+    requestAnimationFrame(animate);
+    points.rotation.y += 0.0008;
+    points.rotation.x += 0.0003;
+    renderer.setSize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || 200);
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+
+/* ============================
+   Flip-card hover rotation handled via CSS (already)
+   ============================ */
+
+/* ============================
+   Buttons: multi-state hover & click
+   ============================ */
+qs('.cta, .btn').forEach(btn=>{
+  btn.addEventListener('mouseenter', ()=> gsap.to(btn, {scale:1.03, boxShadow:'0 8px 22px rgba(0,0,0,0.14)', duration:0.2}));
+  btn.addEventListener('mouseleave', ()=> gsap.to(btn, {scale:1, boxShadow:'none', duration:0.2}));
+  btn.addEventListener('mousedown', ()=> gsap.to(btn, {scale:0.98, duration:0.12}));
+  btn.addEventListener('mouseup', ()=> gsap.to(btn, {scale:1.03, duration:0.12}));
+});
+
+/* ============================
+   Populate exampleCards
+   ============================ */
+function populateExamples(){
+  const examplesRoot = q('#exampleCards');
+  const examples = [
+    {title:'Task Context', body:'You are an AI assistant designed to help product managers craft powerful prompts for product ideation.'},
+    {title:'Tone Context', body:'Be concise, direct, and friendly. Use 2–3 bullet points and a one-sentence summary.'},
+    {title:'Background Data', body:'Include references: <guide>{DOCUMENT}</guide>. Use simple citations.'},
+    {title:'Detailed Rules', body:'Never provide personal medical/legal advice; if unsure, state uncertainty and ask clarifying Q.'},
+  ];
+  examples.forEach((ex,i)=>{
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.style.cursor='pointer';
+    el.innerHTML = `
+      <div class="card-title">
+        <div class="badge icon">${i+1}</div>
+        <div>
+          <div style="font-weight:700">${ex.title}</div>
+          <div style="font-size:12px;color:var(--muted)">${ex.body}</div>
+        </div>
+      </div>
+    `;
+    examplesRoot.appendChild(el);
+    // animate each example staggered
+    gsap.fromTo(el, {y:18, opacity:0}, {y:0, opacity:1, duration:0.6, ease:'power3.out', delay:0.2 + i*0.08});
+    el.addEventListener('click', ()=>{
+      // paste into appropriate field input if user wants
+      if (confirm(`Insert example into first empty card?`)){
+        const empties = qs('.field-input').filter(t => !t.value.trim());
+        if (empties.length) {
+          empties[0].value = ex.body;
+          showToast('Example inserted');
+        } else {
+          showToast('No empty fields found — appended to first field');
+          qs('.field-input')[0].value += "\\n\\n" + ex.body;
+        }
+      }
+    });
+  });
+}
+
+/* ============================
+   Copy/paste keyboard shortcuts
+   ============================ */
+document.addEventListener('keydown', (e)=>{
+  if ((e.ctrlKey || e.metaKey) && e.key === 'b'){ e.preventDefault(); assemblePrompt(); showToast('Assembled'); }
+});
+
+/* ============================
+   Small accessibility improvements
+   ============================ */
+qs('.field-input').forEach(t=> t.setAttribute('aria-label','Field editor'));
+
+/* ============================
+   Final helpful hook: on Start button jump to builder
+   ============================ */
+q('#startBtn').addEventListener('click', ()=> { goto('builder'); /* builder isn't an id but scroll to first card */ const el = document.querySelector('.card'); if (el) el.scrollIntoView({behavior:'smooth'}); });
+
+/* ============================
+   Export small "prefill" example on load
+   ============================ */
+setTimeout(()=> {
+  // prefill task & tone for demonstration
+  const first = document.querySelector('[data-field="task_context"] .field-input');
+  const tone = document.querySelector('[data-field="tone_context"] .field-input');
+  if (first && tone && !first.value){
+    first.value = "You will act as an AI career coach named Joe created by the company AdAstra Careers. Provide career advice tailored to user's role and context.";
+    tone.value = "Friendly, customer-service tone. Clear, empathetic, concise. Use bullet lists when giving steps.";
+    // fill a sample example
+    document.querySelector('[data-field="examples"] .field-input').value = "User: How do I transition to a product manager role?\\nAssistant: 1) Learn basics, 2) build case studies, 3) network — Suggested next step: pick two projects to lead.";
+  }
+}, 700);
+
+/* End of script */
+</script>
+</body>
+</html>
